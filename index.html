@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="멀미지수" />
+  <meta name="theme-color" content="#0b5f8a" />
+  <title>배멀미지수</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header id="top">
+    <h1>배멀미지수</h1>
+    <button id="btnHistory" class="icon" aria-label="기록">🕘</button>
+    <button id="btnInfo" class="icon" aria-label="계산 방법">ⓘ</button>
+  </header>
+
+  <main>
+    <section id="gaugeCard" class="card">
+      <svg id="gauge" viewBox="0 0 200 120" aria-hidden="true">
+        <path class="track" d="M20 110 A80 80 0 0 1 180 110" />
+        <path id="gaugeArc" class="arc" d="M20 110 A80 80 0 0 1 180 110" />
+      </svg>
+      <div id="gaugeValue"><span id="msiNum">–</span><small>%</small></div>
+      <div id="msiLevel" class="level">측정 전</div>
+      <p id="msiText">배 위에서 <b>측정 시작</b>을 누르고 휴대폰을 바닥이나 좌석에 내려놓으세요.</p>
+      <div id="tripChips" role="group" aria-label="예상 시간">
+        <span>이 흔들림이</span>
+        <button data-h="1">1시간</button><button data-h="2">2시간</button><button data-h="4">4시간</button><button data-h="6">6시간</button>
+        <span>이어지면</span>
+      </div>
+    </section>
+
+    <div id="hint" hidden></div>
+
+    <section class="grid">
+      <div class="card stat">
+        <h2>지금까지</h2>
+        <div class="big" id="soFar">–</div>
+        <div class="sub" id="soFarSub">측정 시간 0분</div>
+      </div>
+      <div class="card stat">
+        <h2>상하 흔들림</h2>
+        <div class="big" id="vert">–</div>
+        <div class="sub" id="vertSub">주기 –</div>
+      </div>
+      <div class="card stat">
+        <h2>롤·피치 기울기 <em>자이로</em></h2>
+        <div class="big" id="tilt">–</div>
+        <div class="sub" id="tiltSub">주기 –</div>
+      </div>
+      <div class="card stat">
+        <h2>롤·피치 각속도 <em>자이로</em></h2>
+        <div class="big" id="rate">–</div>
+        <div class="sub" id="rateSub">최근 5분 RMS</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>최근 2분 <span class="legend"><i class="lv"></i>상하(가중) <i class="lt"></i>기울기</span></h2>
+      <canvas id="chart" height="140"></canvas>
+    </section>
+
+    <section class="card refs" id="refs">
+      <h2>비교 기준</h2>
+      <div id="refVert"></div>
+      <div id="refTilt"></div>
+    </section>
+  </main>
+
+  <footer id="actions">
+    <button id="btnStart" class="primary">측정 시작</button>
+    <button id="btnSim">가상 배로 시험</button>
+  </footer>
+
+  <div id="sheetBackdrop" hidden></div>
+  <section id="sheet" hidden>
+    <div id="sheetHead"><h2 id="sheetTitle"></h2><button id="sheetClose" class="icon" aria-label="닫기">✕</button></div>
+    <div id="sheetBody"></div>
+  </section>
+  <div id="toast" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

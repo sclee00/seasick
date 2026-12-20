@@ -1,0 +1,10 @@
+{
+  "name": "seasick-index",
+  "private": true,
+  "type": "module",
+  "description": "배멀미지수 — 아이폰 자이로·가속도 센서로 배멀미 예상률을 재는 웹앱 (설치할 의존성 없음)",
+  "scripts": {
+    "test": "node tests/run.js",
+    "serve": "python -m http.server 8000"
+  }
+}
