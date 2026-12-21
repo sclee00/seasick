@@ -207,6 +207,7 @@ function render() {
   document.title = `${vt.title}`;
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === S.vehicle));
   $('tiltTitle').textContent = vt.tilt;
+  $('btnSim').textContent = `가상 ${vt.name}로 시험`;
   const tl = S.vehicle === 'plane' && ready ? turbLevel(snap.peakG) : null;
   $('turbLine').hidden = !tl;
   if (tl) $('turbLine').innerHTML = `난기류: ${tl.label} <small>최근 1분 최대 ${fmt(snap.peakG, 2)} g</small>`;
