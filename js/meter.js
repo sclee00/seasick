@@ -5,6 +5,9 @@
 //    → ISO 2631-1 Wf 가중 → 멀미량(MSDVz = √∫aw² dt) → 구토 예상률 MSI(%) = Km × MSDVz, Km = 1/3
 // 2) 롤·피치(자이로): 회전 속도에서 수평축 성분(= 롤·피치 각속도)을 뽑고,
 //    중력 방향이 평소(30초 평균) 자세에서 얼마나 기우는지로 기울기 진폭과 주기를 셉니다.
+// 3) 비행기 모드(mode: 'plane'): 상하 기준을 "진짜 수직" 대신 "기체 바닥에 수직인 방향"
+//    (몸이 느끼는 힘의 10초 평균 방향)으로 잡습니다. 선회할 때 기체가 기울어도 승객은 바닥 쪽으로
+//    눌리므로, 난기류의 위아래 흔들림을 기체 기준으로 재기 위해서입니다.
 
 import { makeWf, makeBand } from './filters.js';
 
@@ -64,11 +67,16 @@ export const DEFAULTS = {
   holdSec: 3,        // 손에 든 뒤 유지 시간
   settleSec: 10,     // 내려놓은 뒤 필터가 안정될 때까지
   gapSec: 2,         // 센서 값이 이만큼 끊기면 측정이 멈췄던 것으로 봄 (화면 꺼짐 등)
+  mode: 'ship',      // 'ship' 배 | 'plane' 비행기
+  cabinTauSec: 10,   // 비행기: 기체 바닥 방향(느끼는 힘의 평균 방향)을 잡는 시간
+  reorientDeg: null, // 기준 자세를 새로 잡는 기울기 (배 30°, 비행기 50° — 선회 25~30°를 넘도록)
+  peakSec: 60,       // 비행기: 난기류 최대 흔들림을 보는 구간
 };
 
 export class SeasickMeter {
   constructor(opts = {}) {
     this.o = { ...DEFAULTS, ...opts };
+    if (this.o.reorientDeg == null) this.o.reorientDeg = this.o.mode === 'plane' ? 50 : 30;
     this.reset();
   }
 
@@ -76,9 +84,12 @@ export class SeasickMeter {
     const { fs, windowSec } = this.o;
     this.wf = makeWf(fs);
     this.band = makeBand(fs);
+    this.bandU = makeBand(fs); this.bandV = makeBand(fs);
+    this.fSlow = null;      // 비행기: 느끼는 힘의 평균 (기체 바닥 방향)
     const n = Math.round(windowSec * fs);
     this.r = {
       aw2: new Ring(n), ab: new Ring(n), wh2: new Ring(n), dx: new Ring(n), dy: new Ring(n), ok: new Ring(n), aw: new Ring(n),
+      lat2: new Ring(n), raw: new Ring(n),
     };
     this.dose = 0;          // ∫aw² dt (m²/s³)
     this.totalSec = 0;      // 센서가 돌아간 시간
@@ -135,13 +146,24 @@ export class SeasickMeter {
       gv = this.gLow; lin = sub(fG, gv);
     }
     const gHat = unit(gv);
-    const av = dot(lin, gHat);  // 상하 가속도 (부호는 기기에 따라 다르나 제곱해서 씀)
+    // 상하 기준축(vA)과 흔들림 가속도(dyn)
+    let vA = gHat, dyn = lin;
+    if (this.o.mode === 'plane') {
+      const dtS = Math.min(0.1, this.lastDt || 1 / 60);
+      if (!this.fSlow) this.fSlow = fG.slice();
+      const k = Math.min(1, dtS / this.o.cabinTauSec);
+      this.fSlow = this.fSlow.map((v, i) => v + k * (fG[i] - v));
+      vA = unit(this.fSlow);
+      dyn = sub(fG, this.fSlow);
+    }
+    const av = dot(dyn, vA);            // 상하 가속도 (부호는 기기에 따라 다르나 제곱해서 씀)
+    const lat = sub(dyn, scale(vA, av)); // 좌우·앞뒤 가속도
 
     let wh2 = 0, wMag = 0;
     if (s.rot && s.rot.beta != null) {
       const w = [s.rot.beta || 0, s.rot.gamma || 0, s.rot.alpha || 0]; // 기기 x, y, z축 (°/s)
       wMag = norm(w);
-      const wh = sub(w, scale(gHat, dot(w, gHat)));                       // 수평축 성분 = 롤·피치
+      const wh = sub(w, scale(vA, dot(w, vA)));                           // 수평축 성분 = 롤·피치
       wh2 = dot(wh, wh);
     }
     if (wMag > this.o.handleRateDps) this.handleUntil = t + this.o.holdSec;
@@ -152,18 +174,20 @@ export class SeasickMeter {
     const idx = Math.floor((t - this.binT0) / dt);
     if (this.acc && idx > this.binIdx) {
       const a = this.acc, g = unit(a.g);
-      for (let k = this.binIdx; k < idx; k++) this._step(a.av / a.n, a.wh2 / a.n, g, this.binT0 + k * dt);
+      const la = scale(a.lat, 1 / a.n);
+      for (let k = this.binIdx; k < idx; k++) this._step(a.av / a.n, a.wh2 / a.n, g, this.binT0 + k * dt, la);
       this.acc = null;
     }
     this.binIdx = idx;
-    if (!this.acc) this.acc = { av: 0, wh2: 0, g: [0, 0, 0], n: 0 };
+    if (!this.acc) this.acc = { av: 0, wh2: 0, g: [0, 0, 0], lat: [0, 0, 0], n: 0 };
     const a = this.acc;
-    a.av += av; a.wh2 += wh2; a.g[0] += gHat[0]; a.g[1] += gHat[1]; a.g[2] += gHat[2]; a.n++;
+    a.av += av; a.wh2 += wh2; a.g[0] += gHat[0]; a.g[1] += gHat[1]; a.g[2] += gHat[2];
+    a.lat[0] += lat[0]; a.lat[1] += lat[1]; a.lat[2] += lat[2]; a.n++;
     if (this.prevT != null) this.lastDt = t - this.prevT;
     this.prevT = t;
   }
 
-  _step(av, wh2, gHat, t) {
+  _step(av, wh2, gHat, t, lat = [0, 0, 0]) {
     const { fs, refTauSec } = this.o;
     const dt = 1 / fs;
     const handling = t < this.handleUntil;
@@ -178,7 +202,7 @@ export class SeasickMeter {
       this.gRef = unit(this.gRef.map((v, i) => v + k * (gHat[i] - v)));
     }
     // 내려놓는 방향이 크게 바뀌었으면 기준을 새로 잡음
-    if (dot(this.gRef, gHat) < Math.cos(30 / DEG)) {
+    if (dot(this.gRef, gHat) < Math.cos(this.o.reorientDeg / DEG)) {
       this.gRef = gHat.slice();
       this.settleUntil = Math.max(this.settleUntil, t + this.o.settleSec);
     }
@@ -197,6 +221,7 @@ export class SeasickMeter {
 
     const aw = this.wf.process(av);
     const ab = this.band.process(av);
+    const bu = this.bandU.process(dot(lat, u)), bv = this.bandV.process(dot(lat, v));
 
     this.totalSec += dt;
     if (excluded) {
@@ -209,13 +234,14 @@ export class SeasickMeter {
     }
     const r = this.r;
     r.aw2.push(aw * aw); r.aw.push(aw); r.ab.push(ab); r.wh2.push(wh2); r.dx.push(dx); r.dy.push(dy); r.ok.push(excluded ? 0 : 1);
+    r.lat2.push(bu * bu + bv * bv); r.raw.push(av);
 
     // 1초 요약
     const sec = Math.floor(this.totalSec + 1e-9);
     if (sec !== this._sec) {
       this._sec = sec;
       if (sec > 0 && sec % 1 === 0) {
-        this.series.push({ t: sec, aw: +aw.toFixed(4), av: +av.toFixed(4), tilt: +Math.hypot(dx, dy).toFixed(2), wh: +Math.sqrt(wh2).toFixed(2), ok: excluded ? 0 : 1 });
+        this.series.push({ t: sec, aw: +aw.toFixed(4), av: +av.toFixed(4), tilt: +Math.hypot(dx, dy).toFixed(2), wh: +Math.sqrt(wh2).toFixed(2), lat: +Math.hypot(bu, bv).toFixed(4), ok: excluded ? 0 : 1 });
         if (this.series.length > 6 * 3600) this.series.shift();
       }
     }
@@ -255,6 +281,19 @@ export class SeasickMeter {
     out.vertRmsG = out.vertRms / G;
     out.heavePeriod = periodByZeroCross(ab, fs);
     out.rollPitchRateRms = Math.sqrt(wh2.reduce((s, x) => s + x, 0) / wh2.length); // °/s
+    const lat2 = pick(this.r.lat2);
+    out.latRms = Math.sqrt(lat2.reduce((s, x) => s + x, 0) / lat2.length);   // 좌우·앞뒤 (0.08~0.63 Hz) m/s²
+    out.latRmsG = out.latRms / G;
+
+    // 최근 peakSec초 상하 가속도의 최대 변화 (비행기 난기류 강도 참고용)
+    const pm = Math.round(this.o.peakSec * fs);
+    const rawP = this.r.raw.last(pm), okP = ok.slice(-pm);
+    let mu = 0, cnt = 0;
+    for (let i = 0; i < rawP.length; i++) if (okP[i]) { mu += rawP[i]; cnt++; }
+    mu = cnt ? mu / cnt : 0;
+    let pk = 0;
+    for (let i = 0; i < rawP.length; i++) if (okP[i]) pk = Math.max(pk, Math.abs(rawP[i] - mu));
+    out.peakG = pk / G;
 
     // 기울기: 평균을 뺀 뒤 가장 크게 흔들리는 방향(주축)으로
     const mx = dx.reduce((s, x) => s + x, 0) / dx.length, my = dy.reduce((s, x) => s + x, 0) / dy.length;
@@ -295,6 +334,20 @@ export const VERT_LEVELS = [
   { g: 0.15, label: '힘든 손일 (어선·보급선)' },
   { g: 0.20, label: '가벼운 손일 · 오래 못 버팀' },
 ];
+
+/** 난기류 강도 (호주 기상청 항공 교육자료의 G 하중 구간 — 측정 방식이 명시되지 않아 대략적인 참고값) */
+export const TURB_LEVELS = [
+  { g: 0.15, label: '가벼운 난기류', desc: '물건이 살짝 밀림, 걷기·기내 서비스는 가능' },
+  { g: 0.5, label: '보통 난기류', desc: '좌석벨트에 몸이 당겨짐, 걷기·서비스 어려움' },
+  { g: 1.0, label: '심한 난기류', desc: '물건이 날아다님, 걷기·서비스 불가' },
+  { g: 2.0, label: '극심한 난기류', desc: '기체가 크게 요동' },
+];
+export function turbLevel(peakG) {
+  if (peakG == null) return null;
+  let lv = { g: 0, label: '거의 없음', desc: '' };
+  for (const l of TURB_LEVELS) if (peakG >= l.g) lv = l;
+  return lv;
+}
 
 /** 롤·피치 기울기 비교 (Joseph·Griffin 2008, 0.2 Hz 30분 실험) */
 export const TILT_LEVELS = [

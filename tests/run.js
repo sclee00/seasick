@@ -1,6 +1,7 @@
 // 멀미지수 계산 자체 시험 (node tests/run.js). 인터넷·의존성 필요 없음.
 import { wfMagnitude, makeWf } from '../js/filters.js';
-import { SeasickMeter, periodByZeroCross, msiLevel } from '../js/meter.js';
+import { SeasickMeter, periodByZeroCross, msiLevel, turbLevel } from '../js/meter.js';
+import { readFileSync, readdirSync } from 'node:fs';
 import { ShipSim } from '../js/sim.js';
 
 let fails = 0;
@@ -118,6 +119,59 @@ function run(simOpts, seconds, meterOpts = {}, hook) {
 {
   const s = run({ heaveAcc: 1 }, 10).snapshot();
   ok(!s.ready && s.awRms === undefined, '10초만으로는 "측정 중"');
+}
+
+// ───────── 비행기 모드 ─────────
+const plane = { mode: 'plane' };
+const still = { heaveAcc: 0, rollDeg: 0, pitchDeg: 0 };
+
+// 12) 비행기 모드에서도 상하 흔들림은 배 모드와 같은 값
+{
+  const s = run({ heaveAcc: 1, heaveHz: 0.16, rollDeg: 0, pitchDeg: 0, heaveFrame: 'body', phone: { yaw: 30, pitch: 10, roll: 5 } }, 1800, plane).snapshot();
+  ok(near(s.awRms, globalThis.base.awRms, 0.015), `비행기 모드 상하 가중 RMS ${f3(s.awRms)} (배 모드 ${f3(globalThis.base.awRms)})`);
+}
+
+// 13) 30° 기운 채 선회하며 기체 축으로 흔들릴 때: 비행기 모드는 기체 기준으로 온전히, 배 모드는 cos30°만큼만
+{
+  const sim = { heaveAcc: 1, heaveHz: 0.16, rollDeg: 0, pitchDeg: 0, heaveFrame: 'body', turn: { bankDeg: 30, everySec: 1e6, holdSec: 1e6 } };
+  const sp = run(sim, 900, plane).snapshot();
+  const ss = run(sim, 900).snapshot();
+  ok(near(sp.awRms, globalThis.base.awRms, 0.02), `선회 중 비행기 모드 ${f3(sp.awRms)} ≈ ${f3(globalThis.base.awRms)}`);
+  ok(near(ss.awRms, globalThis.base.awRms * Math.cos(Math.PI / 6), 0.03), `선회 중 배 모드 ${f3(ss.awRms)} ≈ ×cos30° (${f3(globalThis.base.awRms * Math.cos(Math.PI / 6))})`);
+}
+
+// 14) 흔들림 없이 25° 선회만 반복 → 멀미량은 거의 0, 기준 자세를 새로 잡지 않음
+{
+  const s = run({ ...still, heaveFrame: 'body', turn: { bankDeg: 25, everySec: 180, holdSec: 60 } }, 1200, plane).snapshot();
+  ok(s.awRms < 0.05, `선회만 할 때 가중 RMS ${f3(s.awRms)} ≈ 0`);
+  ok(s.imputedSec < 1, `선회 때문에 빠진 시간 ${s.imputedSec.toFixed(1)}초`);
+}
+
+// 15) 0.3 g 돌풍 한 번 → 최근 1분 최대 흔들림과 난기류 구간
+{
+  const s = run({ ...still, heaveFrame: 'body', gust: { atSec: 500, peakG: 0.3 } }, 530, plane).snapshot();
+  ok(near(s.peakG, 0.3, 0.04), `돌풍 최대 ${f3(s.peakG)} g (예상 0.3)`);
+  ok(turbLevel(s.peakG).label === '가벼운 난기류', `난기류 구간: ${turbLevel(s.peakG).label}`);
+  ok(turbLevel(0.05).label === '거의 없음' && turbLevel(0.7).label === '보통 난기류', '난기류 구간 경계');
+}
+
+// 16) 좌우 흔들림 0.5 m/s², 0.25 Hz → 좌우·앞뒤 RMS
+{
+  const s = run({ ...still, latAcc: 0.5, latHz: 0.25 }, 900).snapshot();
+  ok(near(s.latRms, 0.5 / Math.SQRT2 * 0.983, 0.02), `좌우 RMS ${f3(s.latRms)} m/s² (예상 약 0.348)`);
+  ok(s.awRms < 0.02, `좌우만 흔들면 상하 가중 RMS ${f3(s.awRms)} ≈ 0`);
+}
+
+// 17) 비행기 모드(인터넷 없음)에서 열리도록: 앱 파일이 모두 서비스 워커 저장 목록에 있음
+{
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const js = readdirSync(new URL('../js/', import.meta.url)).filter((f) => f.endsWith('.js'));
+  const need = ['./index.html', './style.css', './manifest.webmanifest', ...js.map((f) => `./js/${f}`), './icons/icon-180.png'];
+  const missing = need.filter((f) => !sw.includes(`'${f}'`));
+  ok(missing.length === 0, `오프라인 저장 목록 ${missing.length ? '빠짐: ' + missing.join(', ') : '모두 포함'}`);
+  const swVer = sw.match(/VERSION = '([^']+)'/)[1];
+  const appVer = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8').match(/SW_CACHE = '([^']+)'/)[1];
+  ok(swVer === appVer, `저장소 이름 일치 (${swVer})`);
 }
 
 console.log(fails ? `\n실패 ${fails}개` : '\n모두 통과');

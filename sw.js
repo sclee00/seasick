@@ -1,5 +1,5 @@
 // 서비스 워커: 앱 파일을 저장해 바다 위(인터넷 약함)에서도 열리게 함
-const VERSION = 'seasick-v1';
+const VERSION = 'seasick-v2';
 const SHELL = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './js/app.js', './js/meter.js', './js/filters.js', './js/sim.js',

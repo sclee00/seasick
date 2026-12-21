@@ -20,6 +20,13 @@ main { padding: 6px 12px; max-width: 640px; margin: 0 auto; }
 .card h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .card h2 em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 
+#modeSeg { display: flex; gap: 6px; max-width: 640px; margin: 2px auto 6px; padding: 0 12px; }
+#modeSeg button { flex: 1; height: 36px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-weight: 600; }
+#modeSeg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#modeSeg button:disabled:not(.on) { opacity: .45; }
+#turbLine { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+#turbLine small { font-weight: 400; color: var(--muted); }
+.grid .wide { grid-column: 1 / -1; }
 #gaugeCard { text-align: center; padding-top: 16px; }
 #gauge { width: 230px; max-width: 80%; display: block; margin: 0 auto -62px; }
 #gauge path { fill: none; stroke-width: 16; stroke-linecap: round; }

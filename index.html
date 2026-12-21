@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="멀미지수" />
   <meta name="theme-color" content="#0b5f8a" />
-  <title>배멀미지수</title>
+  <title>멀미지수 — 배·비행기</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
@@ -16,10 +16,14 @@
 </head>
 <body>
   <header id="top">
-    <h1>배멀미지수</h1>
+    <h1 id="title">배멀미지수</h1>
     <button id="btnHistory" class="icon" aria-label="기록">🕘</button>
     <button id="btnInfo" class="icon" aria-label="계산 방법">ⓘ</button>
   </header>
+
+  <div id="modeSeg" role="group" aria-label="탈것">
+    <button data-m="ship">🚢 배</button><button data-m="plane">✈️ 비행기</button>
+  </div>
 
   <main>
     <section id="gaugeCard" class="card">
@@ -29,7 +33,8 @@
       </svg>
       <div id="gaugeValue"><span id="msiNum">–</span><small>%</small></div>
       <div id="msiLevel" class="level">측정 전</div>
-      <p id="msiText">배 위에서 <b>측정 시작</b>을 누르고 휴대폰을 바닥이나 좌석에 내려놓으세요.</p>
+      <p id="msiText"></p>
+      <div id="turbLine" hidden></div>
       <div id="tripChips" role="group" aria-label="예상 시간">
         <span>이 흔들림이</span>
         <button data-h="1">1시간</button><button data-h="2">2시간</button><button data-h="4">4시간</button><button data-h="6">6시간</button>
@@ -40,7 +45,7 @@
     <div id="hint" hidden></div>
 
     <section class="grid">
-      <div class="card stat">
+      <div class="card stat wide">
         <h2>지금까지</h2>
         <div class="big" id="soFar">–</div>
         <div class="sub" id="soFarSub">측정 시간 0분</div>
@@ -51,7 +56,12 @@
         <div class="sub" id="vertSub">주기 –</div>
       </div>
       <div class="card stat">
-        <h2>롤·피치 기울기 <em>자이로</em></h2>
+        <h2>좌우·앞뒤 흔들림</h2>
+        <div class="big" id="lat">–</div>
+        <div class="sub" id="latSub">참고값</div>
+      </div>
+      <div class="card stat">
+        <h2><span id="tiltTitle">롤·피치 기울기</span> <em>자이로</em></h2>
         <div class="big" id="tilt">–</div>
         <div class="sub" id="tiltSub">주기 –</div>
       </div>
@@ -69,6 +79,7 @@
 
     <section class="card refs" id="refs">
       <h2>비교 기준</h2>
+      <div id="refTurb"></div>
       <div id="refVert"></div>
       <div id="refTilt"></div>
     </section>
