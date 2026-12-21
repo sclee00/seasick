@@ -180,6 +180,7 @@ function stopSim() { clearInterval(S.simTimer); S.simTimer = null; S.sim = null;
 
 // ───────── 화면 ─────────
 const fmt = (x, d = 1) => (x == null || !isFinite(x) ? '–' : x.toFixed(d));
+const sec = (x) => (x == null || !isFinite(x) ? '–' : `${x.toFixed(1)}초`);
 function fmtDur(sec) {
   sec = Math.round(sec);
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
@@ -228,9 +229,9 @@ function render() {
   }
   if (ready) {
     $('vert').textContent = `${fmt(snap.vertRmsG, 3)} g`;
-    $('vertSub').textContent = `주기 ${fmt(snap.heavePeriod)}초 · ${fmt(snap.vertRms, 2)} m/s²`;
+    $('vertSub').textContent = `주기 ${sec(snap.heavePeriod)} · ${fmt(snap.vertRms, 2)} m/s²`;
     $('tilt').textContent = `±${fmt(snap.tiltAmp)}°`;
-    $('tiltSub').textContent = `주기 ${fmt(snap.tiltPeriod)}초 · 옆 방향 ±${fmt(snap.tiltAmpMinor)}°`;
+    $('tiltSub').textContent = `주기 ${sec(snap.tiltPeriod)} · 옆 방향 ±${fmt(snap.tiltAmpMinor)}°`;
     $('rate').textContent = `${fmt(snap.rollPitchRateRms)}°/s`;
     $('lat').textContent = `${fmt(snap.latRmsG, 3)} g`;
     $('latSub').textContent = `${fmt(snap.latRms, 2)} m/s² · 멀미%에는 안 넣음`;
@@ -332,7 +333,7 @@ function showHistory() {
     const lv = msiLevel(s.msi4h);
     return `<div class="hist"><span class="dot" style="background:${lv.color}"></span><div class="main">
       <b>${s.vehicle === 'plane' ? '✈️' : '🚢'} ${when}</b> ${s.sim ? '(시험)' : ''}${s.partial ? '(중간 저장)' : ''} · ${fmtDur(s.durationSec)}
-      <small>그동안 ${fmt(s.msi)}% · 4시간이면 ${fmt(s.msi4h)}% · 상하 ${fmt(s.vertRmsG, 3)} g, ${fmt(s.heavePeriod)}초 · 좌우·앞뒤 ${fmt(s.latRmsG, 3)} g · 기울기 ±${fmt(s.tiltAmp)}°, ${fmt(s.tiltPeriod)}초</small>
+      <small>그동안 ${fmt(s.msi)}% · 4시간이면 ${fmt(s.msi4h)}% · 상하 ${fmt(s.vertRmsG, 3)} g, ${sec(s.heavePeriod)} · 좌우·앞뒤 ${fmt(s.latRmsG, 3)} g · 기울기 ±${fmt(s.tiltAmp)}°, ${sec(s.tiltPeriod)}</small>
     </div><button data-del="${s.id}" aria-label="지우기">🗑</button></div>`;
   }).join('');
   openSheet('측정 기록', `
@@ -370,9 +371,9 @@ async function download(name, text) {
 
 function showInfo() {
   openSheet('멀미지수 계산 방법', `
-    <p><b>멀미지수</b>는 "지금 흔들림이 정한 시간 동안 이어지면, 배에 익숙하지 않은 성인 중 몇 %가 토할 수 있는지"를 국제 표준 ISO 2631-1의 방식으로 계산한 값이에요.</p>
+    <p><b>멀미지수</b>는 "지금 흔들림이 정한 시간 동안 이어지면, 흔들림에 익숙하지 않은 성인 중 몇 %가 토할 수 있는지"를 국제 표준 ISO 2631-1의 방식으로 계산한 값이에요.</p>
     <h3>1. 상하 흔들림 (가속도계 + 자이로)</h3>
-    <p>아이폰이 자이로와 가속도계를 섞어 계산한 중력 방향으로 흔들림을 나눠, 휴대폰을 어느 방향으로 놓아도 배의 위아래 움직임만 뽑아요. 이것을 멀미가 가장 잘 나는 0.1~0.5 Hz(주기 2~10초)에 무게를 둔 Wf 곡선으로 걸러요.</p>
+    <p>아이폰이 자이로와 가속도계를 섞어 계산한 중력 방향으로 흔들림을 나눠, 휴대폰을 어느 방향으로 놓아도 탈것의 위아래 움직임만 뽑아요. 이것을 멀미가 가장 잘 나는 0.1~0.5 Hz(주기 2~10초)에 무게를 둔 Wf 곡선으로 걸러요.</p>
     <p class="muted">멀미량 MSDV = √(∫ 가중 가속도² dt), 구토 예상률(%) = MSDV ÷ 3</p>
     <h3>2. 롤·피치 (자이로)</h3>
     <p>자이로의 회전 속도에서 수평축 성분만 뽑아 롤·피치 각속도를 내고, 평소 자세(30초 평균)에서 얼마나 기우는지로 기울기 진폭과 주기를 보여 줘요. 표준에는 롤·피치를 멀미 %로 바꾸는 식이 없어서, 실험 결과와 견주는 참고값으로만 보여 줘요.</p>
@@ -388,7 +389,7 @@ function showInfo() {
       <li>5분 넘게 재면 값이 안정돼요. 표준의 예상식은 20분~6시간 노출을 기준으로 해요.</li>
     </ul>
     <h3>주의</h3>
-    <p class="muted">집단 평균을 낸 예상치예요. 사람마다, 컨디션·시야·경험에 따라 크게 달라요. 실제 배 위에서 검증한 앱은 아니에요.</p>
+    <p class="muted">집단 평균을 낸 예상치예요. 사람마다, 컨디션·시야·경험에 따라 크게 달라요. 실제 배나 비행기에서 검증한 앱은 아니에요. 비행기에서는 좌우 흔들림도 멀미와 관련이 있어서, 상하만 쓰는 %가 실제보다 낮게 나올 수 있어요.</p>
     <h3>가상 ${V[S.vehicle].name}로 시험</h3>
     <div class="btnRow" id="presetRow">${Object.entries(PRESETS[S.vehicle]).map(([k, p]) => `<button data-p="${k}" class="${k === S.simPreset ? 'on' : ''}">${p.name}</button>`).join('')}</div>
     <div class="btnRow" id="speedRow">${[1, 10, 30].map((v) => `<button data-s="${v}" class="${v === S.simSpeed ? 'on' : ''}">${v}배속</button>`).join('')}</div>
